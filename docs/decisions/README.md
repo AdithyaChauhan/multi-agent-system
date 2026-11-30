@@ -25,6 +25,8 @@ One file per decision that would be costly to reverse, or easy to undo by accide
 | [0019](0019-main-is-live.md) | `main` is the live site: change it through a PR; every pool checks its connections | Accepted, implemented |
 | [0020](0020-replies-claim-only-what-code-checked.md) | A reply claims only what code checked, and the evals check the claims | Accepted, implemented |
 | [0021](0021-replies-claim-only-what-code-did.md) | A reply claims only what code did; the page draws from data; session ids answer to their owner | Accepted, implemented (Phase 6, PR A) |
+| [0022](0022-state-mirrors-the-screen.md) | The saved conversation mirrors the screen, with one waiting question | Accepted, implemented (Phase 6, PR B) |
+| [0023](0023-order-facts-and-variants-from-data.md) | Order facts, brand words and variants come from data, with one clock | Accepted, implemented (Phase 6, PR B) |
 
 ## Template
 ```markdown

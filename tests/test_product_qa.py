@@ -86,6 +86,28 @@ def test_a_brand_price_or_new_product_is_a_search_not_a_question(yaml_catalog):
         assert not pa.names_a_search(message), message
 
 
+def test_a_brand_word_inside_a_feature_name_is_not_the_brand(yaml_catalog):
+    # j01: "noise" in "active noise cancellation" is the anc feature, not the brand Noise.
+    assert yaml_catalog.feature_phrases[0] == max(yaml_catalog.feature_phrases, key=len)
+    for message in (
+        "does that one actually have active noise cancellation?",
+        "is the second one noise-cancelling?",
+        "does it have noise cancelling",
+    ):
+        assert yaml_catalog.brands_in(message) == [], message
+        assert not pa.names_a_search(message), message
+    assert yaml_catalog.brands_in("show me noise smartwatches") == [(5, "Noise")]
+    assert yaml_catalog.brands_in("noise cancelling earbuds from sony") == [(2, "Sony")]
+
+
+def test_the_models_brand_from_a_feature_name_is_dropped(yaml_catalog):
+    patch_ = {"product": "headphones", "brand": "Noise", "features": ["noise cancelling"]}
+    assert pa.drop_feature_brand(patch_, "I need noise cancelling headphones")["brand"] is None
+    assert pa.drop_feature_brand(patch_, "noise headphones with noise cancelling")["brand"] == "Noise"
+    assert pa.drop_feature_brand({"brand": "Sony"}, "sony with noise cancelling")["brand"] == "Sony"
+    assert pa.drop_feature_brand({"brand": "Noise"}, "the cheapest one")["brand"] == "Noise"  # kept from context
+
+
 def _classify(message, model_says, shown=SHOWN):
     with patch.object(router, "call_llm", return_value=RouteDecision(intent="product", about_shown=model_says)):
         return router.classify({"user_message": message, "user_id": "anon-1", "shown_products": shown})["about_shown"]
@@ -100,3 +122,8 @@ def test_a_question_about_the_cards_counts_even_when_the_model_misses_it(yaml_ca
     assert _classify("does the first one come with a warranty?", model_says=False) is True
     assert _classify("does the first one come with a warranty?", model_says=False, shown=[]) is False
     assert _classify("show me cheaper kettles", model_says=False) is False
+
+
+def test_a_misspelt_brand_is_kept(yaml_catalog):
+    # "sonny" resolves to Sony only by fuzzy matching; it isn't inside a feature name, so it stays.
+    assert pa.drop_feature_brand({"brand": "Sonny"}, "sonny headphones")["brand"] == "Sonny"

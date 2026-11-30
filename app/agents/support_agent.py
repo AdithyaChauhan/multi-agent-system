@@ -19,6 +19,7 @@ from app.agents.escalation import escalation_graph
 from app.agents.order_agent import as_data, order_lines
 from app.agents.state import SupportInput, SupportOutput, SupportState
 from app.core.logger import get_logger, get_request_id
+from app.core.order_facts import NOT_ARRIVED, ON_ITS_WAY, RETURN_DAYS, arrival_sentence, date_line, status_key
 from app.tools.order_tools import cancel_order_in_db, fetch_order_from_db, fetch_user_orders
 from app.tools.support_tools import get_open_ticket_for_order
 
@@ -35,7 +36,6 @@ TICKET_ISSUES = {
 }
 # The shopper asks for a ticket in so many words ("open a ticket for ORD-2002").
 ASKS_FOR_TICKET = re.compile(r"\b(?:open|create|raise|file|log)\b.{0,25}\b(?:ticket|complaint)\b", re.IGNORECASE)
-NOT_ARRIVED = {"processing", "placed", "shipped", "in_transit", "out_for_delivery"}
 # Issues that don't need an order before anything can happen.
 NO_ORDER_NEEDED = {"policy_question", "account_data"}
 # Issue names that are also ticket categories in the database; the rest are stored as "other".
@@ -76,7 +76,7 @@ def route_support(state: SupportState) -> Literal["policy", "ticket", "ask_order
         return "ask_order"
     if issue == "cancel":
         return "cancel"
-    if issue == "refund_request" and _status(state["support_order"]) in NOT_ARRIVED:
+    if issue == "refund_request" and status_key_of(state["support_order"]) in NOT_ARRIVED:
         return "explain"  # a refund for an order still on its way: the policy can't do that yet
     if issue in TICKET_ISSUES or ASKS_FOR_TICKET.search(state.get("user_message") or ""):
         return "ticket"
@@ -84,7 +84,15 @@ def route_support(state: SupportState) -> Literal["policy", "ticket", "ask_order
 
 
 def answer_policy(state: SupportState) -> dict:
-    return {"final_response": POLICY_RESPONSE}
+    """The policy, applied to the order the shopper means when there is one ("my steam iron")."""
+    order = state.get("support_order")
+    if not order:
+        return {"final_response": POLICY_RESPONSE}
+    facts = date_line(order) or f"It is {order.get('status')}."
+    return {
+        "final_response": f"For **{order.get('product_name')}** (order **{order.get('order_id')}**): {facts}\n\n"
+        + POLICY_RESPONSE.rsplit("\n\n", 1)[0]
+    }
 
 
 def ask_for_order(state: SupportState) -> dict:
@@ -108,22 +116,26 @@ def ask_for_order(state: SupportState) -> dict:
     }
 
 
-def _status(order: dict) -> str:
-    return (order.get("status") or "").lower().replace(" ", "_")
+def status_key_of(order: dict) -> str:
+    return status_key(order.get("status"))
 
 
 def handle_cancellation(state: SupportState) -> dict:
     """Explain why an order can't be cancelled; a processing order goes on to ask the shopper."""
     order = state.get("support_order") or {}
     order_id = order.get("order_id")
-    status = _status(order)
+    status = status_key_of(order)
     if status == "processing":
         return {}
-    if status in ("shipped", "out_for_delivery", "in_transit"):
-        reply = f"Order **{order_id}** has already shipped — cancellation isn't possible. Once it arrives, I can help you initiate a return."
+    if status in ON_ITS_WAY:
+        arrival = arrival_sentence(order)
+        reply = (
+            f"Order **{order_id}** has already shipped — cancellation isn't possible. {arrival + ' ' if arrival else ''}"
+            f"Once it arrives, it can be returned within {RETURN_DAYS} days."
+        )
     elif status == "delivered":
-        reply = f"Order **{order_id}** has been delivered and can't be cancelled. You can return it within our 30-day policy window."
-    elif status in ("cancelled", "canceled"):
+        reply = f"Order **{order_id}** has been delivered and can't be cancelled. {date_line(order) or f'Returns are open for {RETURN_DAYS} days after delivery.'}"
+    elif status == "cancelled":
         reply = f"Order **{order_id}** is already cancelled — nothing further needed."
     else:
         reply = f"Order **{order_id}** has status '{order.get('status')}', so I can't cancel it here. A support agent can help."
@@ -131,7 +143,7 @@ def handle_cancellation(state: SupportState) -> dict:
 
 
 def route_cancellation(state: SupportState) -> Literal["confirm", "done"]:
-    return "confirm" if _status(state.get("support_order") or {}) == "processing" else "done"
+    return "confirm" if status_key_of(state.get("support_order") or {}) == "processing" else "done"
 
 
 def confirm_cancel(state: SupportState) -> dict:
@@ -241,15 +253,20 @@ def explain(state: SupportState) -> dict:
     """A request no code can carry out as asked: say what the order's status means and what we can do.
     No model writes this, so it can't promise a refund, a call to the carrier or a date."""
     order = state.get("support_order") or {}
-    order_id, product, status = order.get("order_id"), order.get("product_name"), _status(order)
+    order_id, product, status = order.get("order_id"), order.get("product_name"), status_key_of(order)
     if _issue(state) == "refund_request":
         reply = (
             f"**{product}** (order **{order_id}**) hasn't arrived yet, so it can't be refunded now. "
+            f"{arrival_sentence(order) + ' ' if arrival_sentence(order) else ''}"
             "Our return policy starts at delivery: returns within 30 days of delivery, refunded 3-5 business "
             "days after the return reaches us."
         )
     else:
-        reply = f"**{product}** (order **{order_id}**) is {status.replace('_', ' ')}. I can't contact the carrier or change an order myself."
+        facts = date_line(order)
+        reply = (
+            f"**{product}** (order **{order_id}**) is {status.replace('_', ' ')}. {facts + ' ' if facts else ''}"
+            "I can't contact the carrier or change an order myself."
+        )
     return {
         "final_response": f"{reply}\n\nIf you'd like a person to look into it, say \"open a ticket for {order_id}\"."
     }

@@ -1,5 +1,6 @@
 """Order agent: deterministic lookup (owner-only) and status replies."""
 
+from datetime import date
 from unittest.mock import patch
 
 import pytest
@@ -89,14 +90,39 @@ class TestOrderStatus:
             assert phrase in oa.order_status({"order_data": _order(status)})["final_response"]
 
     def test_shipped_with_carrier_and_live_tracking(self):
-        live = {"status": "In Transit", "current_location": "Mumbai Hub", "estimated_delivery": "2026-06-06"}
-        order = _order("shipped", carrier="DTDC", tracking_id="TRK-1")
+        # The carrier adds only where it last scanned the parcel: its status words and dates aren't shown.
+        live = {"status": "Out for Delivery", "current_location": "Mumbai Hub", "estimated_delivery": "2026-06-06"}
+        order = _order("shipped", carrier="DTDC", tracking_id="TRK-1", expected_at=date(2026, 11, 28))
         with patch.object(oa, "fetch_tracking_info", return_value=live) as track:
             out = oa.order_status({"order_data": order})
         track.assert_called_once_with("TRK-1")
         text = out["final_response"]
-        assert "with DTDC" in text and "In Transit at Mumbai Hub" in text
-        assert "Expected delivery: 2026-06-06" in text and "Tracking ID: TRK-1" in text
+        assert "with DTDC" in text and "It's expected by 28 Nov 2026." in text
+        assert "Last carrier scan: Mumbai Hub." in text and "Tracking ID: TRK-1" in text
+        assert "2026-06-06" not in text and "Out for Delivery" not in text
+
+    def test_late_order_says_so(self):
+        order = _order("in transit", expected_at=date(2026, 11, 24))
+        with patch.object(oa, "fetch_tracking_info", return_value=None):
+            text = oa.order_status({"order_data": order})["final_response"]
+        assert "has shipped" in text and "It was expected by 24 Nov 2026, so it's late." in text
+
+    def test_delivered_gives_the_date_and_the_return_window(self):
+        order = _order("delivered", delivered_at=date(2026, 11, 18))
+        with patch.object(oa, "fetch_tracking_info", return_value=None):
+            text = oa.order_status({"order_data": order})["final_response"]
+        assert text == (
+            "**Mixer** (order ORD-1) was delivered on 18 Nov 2026. It can be returned until 18 Dec 2026 (22 days left)."
+        )
+
+    def test_processing_says_it_can_be_cancelled(self):
+        order = _order("processing", ordered_at=date(2026, 11, 25))
+        with patch.object(oa, "fetch_tracking_info", return_value=None):
+            text = oa.order_status({"order_data": order})["final_response"]
+        assert (
+            text
+            == "**Mixer** (order ORD-1) was ordered on 25 Nov 2026 and hasn't shipped yet, so it can still be cancelled."
+        )
 
 
 def test_graph_end_to_end():

@@ -28,6 +28,30 @@ class Catalog:
     type_ids: dict = field(default_factory=dict)  # name -> id
     words: dict = field(default_factory=dict)  # product word -> (type name, kind or None)
     brands: dict = field(default_factory=dict)  # folded name or alias -> (id, canonical name)
+    feature_phrases: tuple = ()  # multi-word feature names from the attribute aliases, longest first
+
+    def without_features(self, message: str) -> str:
+        """The message, lowercased, with every feature name the catalog knows blanked out."""
+        text = norm(message or "")
+        for phrase in self.feature_phrases:
+            spaced = r"[ -]+".join(re.escape(w) for w in phrase.split())  # "noise-cancelling" too
+            text = re.sub(rf"(?<![a-z0-9]){spaced}(?![a-z0-9])", " ", text)
+        return text
+
+    def brands_in(self, message: str) -> list:
+        """The brands a message names, as (id, canonical name), in order.
+
+        A brand word inside a feature name the catalog knows isn't the brand: "noise" in "active noise
+        cancellation" is the headphones' `anc` feature, not the brand Noise (the judge's j01). The
+        feature names come from the attribute aliases in the database, so no list of words lives here.
+        """
+        words = re.findall(r"[a-z0-9+-]+", self.without_features(message))
+        found = []
+        for p in words + [f"{a} {b}" for a, b in zip(words, words[1:])]:
+            key = fold_brand(p)
+            if len(key) >= 2 and key in self.brands and self.brands[key] not in found:
+                found.append(self.brands[key])
+        return found
 
     def resolve_product(self, word: Optional[str]) -> tuple:
         """(ProductType, kind) for a shopper's product word, or (None, None) if it names no type."""
@@ -118,7 +142,25 @@ def build_catalog(type_rows: list, brand_rows: list) -> Catalog:
     for bid, name, aliases in brand_rows:
         for alias in (*(aliases or []), name):
             brands[fold_brand(alias)] = (bid, name)
-    return Catalog(types=types, type_ids=type_ids, words=words, brands=brands)
+    return Catalog(
+        types=types, type_ids=type_ids, words=words, brands=brands, feature_phrases=feature_phrases(types.values())
+    )
+
+
+def feature_phrases(types) -> tuple:
+    """Every multi-word name of a feature or attribute value ("noise cancelling", "quiet click")."""
+    found = set()
+    for t in types:
+        for name, attribute in t.attributes.items():
+            if name == "kind":
+                continue  # kinds are product words, handled by `words`
+            names = [
+                *attribute.aliases,
+                *attribute.values,
+                *(a for aliases in attribute.values.values() for a in aliases),
+            ]
+            found.update(norm(n) for n in names if " " in norm(n))
+    return tuple(sorted(found, key=lambda p: (-len(p), p)))
 
 
 _loaded: Optional[Catalog] = None

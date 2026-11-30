@@ -7,6 +7,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 os.environ.setdefault("ALLOW_X_USER_ID", "true")  # tests name the caller with X-User-ID
+os.environ.setdefault("APP_TODAY", "2026-11-26")  # one frozen clock (app/core/clock.py), as in the evals
 
 from app.db.database import Base  # noqa: E402
 from app.main import app  # noqa: E402
@@ -38,7 +39,14 @@ def client():
         yield c
 
 
-TEST_BRANDS = [(1, "Xiaomi", ["MI", "Mi", "Redmi"]), (2, "Sony", []), (3, "Logitech", []), (4, "JBL", [])]
+# Noise: a brand that is also an ordinary word in feature names ("noise cancelling").
+TEST_BRANDS = [
+    (1, "Xiaomi", ["MI", "Mi", "Redmi"]),
+    (2, "Sony", []),
+    (3, "Logitech", []),
+    (4, "JBL", []),
+    (5, "Noise", []),
+]
 
 
 def build_test_catalog():

@@ -5,10 +5,12 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, Field
 
+from app.agents.answers import yes_or_no
 from app.agents.escalation import escalation_graph
 from app.agents.order_agent import order_agent_graph
 from app.agents.product_agent import asks_about_shown, product_agent_graph
 from app.agents.state import RouterState
+from app.catalog.runtime import get_catalog
 from app.agents.support_agent import support_agent_graph
 from app.core import config
 from app.core.checkpoint import make_checkpointer
@@ -88,6 +90,23 @@ def normalize_order_id(value) -> Optional[str]:
     return f"ORD-{digits[0]}" if digits else None
 
 
+def order_named_by_product(message: str, user_id: str) -> Optional[str]:
+    """The shopper's one order of the kind of product the message names ("can I return my steam iron?"),
+    decided by the catalog's product types; None when the message names none or several orders match."""
+    if not user_id or user_id.startswith("anon-"):
+        return None
+    catalog = get_catalog()
+    named, _, _ = catalog.product_in(message)
+    if named is None:
+        return None
+    matches = [
+        o["order_id"]
+        for o in fetch_user_orders(user_id)
+        if getattr(catalog.product_in(o["product_name"])[0], "name", None) == named.name
+    ]
+    return matches[0] if len(matches) == 1 else None
+
+
 def _orders_line(user_id: str) -> str:
     if not user_id or user_id.startswith("anon-"):
         return "Their orders: not signed in."
@@ -136,6 +155,9 @@ def classify(state: RouterState) -> dict:
     if decision.intent == "unclear" and _sells_what_this_describes(message):
         decision.intent, decision.reply = "product", None
 
+    order_id = normalize_order_id(decision.order_id)
+    if decision.intent in ("order", "support") and not order_id:
+        order_id = order_named_by_product(message, state.get("user_id", ""))
     about_shown = decision.intent == "product" and asks_about_shown(
         message, decision.about_shown, state.get("shown_products")
     )
@@ -147,12 +169,35 @@ def classify(state: RouterState) -> dict:
     )
     return {
         "intent": decision.intent,
-        "order_id": normalize_order_id(decision.order_id),
+        "order_id": order_id,
         "support_issue": {"category": decision.issue or "other", "description": state.get("user_message", "")},
         "risk": decision.risk,
         "about_shown": about_shown,
         "final_response": decision.reply if decision.intent == "unclear" else None,
+        "waiting": None,  # a new message, not an answer: any question left waiting is dropped
     }
+
+
+def entry(state: RouterState) -> str:
+    """A removed chip goes straight to the product agent; a typed yes or no answers the question the
+    assistant is waiting on (code matches it, no model call); anything else is classified."""
+    if state.get("filter_edit"):
+        return "product_agent"
+    if state.get("waiting") and yes_or_no(state.get("user_message", "")) is not None:
+        return "answer_waiting"
+    return "classify"
+
+
+def answer_waiting(state: RouterState) -> dict:
+    """ "Would you like to see our laptop bag range instead?" "yes" searches for laptop bags; "no" says so."""
+    waiting = state.get("waiting") or {}
+    if yes_or_no(state.get("user_message", "")) and waiting.get("kind") == "offer":
+        return {
+            "intent": "product",
+            "filter_edit": {"field": "offer", "value": waiting.get("product")},
+            "waiting": None,
+        }
+    return {"route": "clarify", "waiting": None, "final_response": "Okay. What else can I help you find?"}
 
 
 def route(state: RouterState) -> str:
@@ -226,6 +271,8 @@ def new_turn(user_message: str, user_id: str, session_id: str, conversation_hist
         "session_id": session_id,
         "conversation_history": conversation_history,
         "filter_edit": filter_edit,
+        # `waiting` is left as the last turn saved it, so `entry` can see the answer; a removed chip drops it.
+        **({"waiting": None} if filter_edit else {}),
         "intent": None,
         "order_id": None,
         "risk": None,
@@ -247,6 +294,7 @@ def new_turn(user_message: str, user_id: str, session_id: str, conversation_hist
 def build_router_graph(checkpointer=None):
     graph = StateGraph(RouterState)
     graph.add_node("classify", classify)
+    graph.add_node("answer_waiting", answer_waiting)
     graph.add_node("clarify", clarify)
     graph.add_node("sign_in", respond_sign_in)
     graph.add_node("safety", safety_escalation)
@@ -256,9 +304,9 @@ def build_router_graph(checkpointer=None):
     graph.add_node("order_agent", order_agent_graph)
     graph.add_node("support_agent", support_agent_graph)
 
-    # A removed filter chip goes straight to the product agent: nothing to classify.
+    graph.add_conditional_edges(START, entry, ["product_agent", "answer_waiting", "classify"])
     graph.add_conditional_edges(
-        START, lambda s: "product_agent" if s.get("filter_edit") else "classify", ["product_agent", "classify"]
+        "answer_waiting", lambda s: "product_agent" if s.get("filter_edit") else END, ["product_agent", END]
     )
     graph.add_conditional_edges(
         "classify",

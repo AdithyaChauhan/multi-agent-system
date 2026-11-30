@@ -257,6 +257,8 @@
         .product-card .pc-link { font-size: 0.78rem; color: #4f46e5; text-decoration: none; margin-top: 4px; }
         .product-card .pc-link:hover { text-decoration: underline; }
 
+        .pc-details-toggle { background: none; border: none; color: #2563eb; cursor: pointer; padding: 4px 0; font-size: 12px; text-align: left; }
+        .pc-details { margin: 4px 0 0; padding-left: 16px; font-size: 12px; color: #4b5563; }
         /* ── Cancel confirm buttons ── */
         .confirm-actions {
             display: flex; gap: 8px; margin-top: 10px;
@@ -556,6 +558,8 @@
             }
         }
 
+        let pendingConfirm = null;  // the Yes/No buttons of a question still waiting for its answer
+
         function addConfirmButtons(msgRow) {
             const col = msgRow.querySelector('.msg-col');
             const actions = document.createElement('div');
@@ -573,14 +577,13 @@
             actions.appendChild(noBtn);
             col.appendChild(actions);
 
-            // Lock input while awaiting confirmation
-            messageInput.disabled = true;
-            sendButton.disabled = true;
-            messageInput.placeholder = 'Tap Yes or No above to continue...';
+            // The text box stays open: a typed "yes" or "no, keep it" answers the question too, and anything
+            // else is a new message (the server drops the question and says the order wasn't cancelled).
+            pendingConfirm = actions;
+            messageInput.placeholder = 'Tap Yes or No above, or type your answer...';
 
             function unlockInput() {
-                messageInput.disabled = false;
-                sendButton.disabled = false;
+                pendingConfirm = null;
                 messageInput.placeholder = 'Type your message...';
                 messageInput.focus();
             }
@@ -738,6 +741,32 @@
                 rating.textContent = typeof p.rating === 'number' ? `★ ${p.rating.toFixed(1)}` : '';
                 meta.append(price, rating);
                 body.append(title, brand, meta);
+                if (Array.isArray(p.also_in) && p.also_in.length) {
+                    const also = document.createElement('div');
+                    also.className = 'pc-brand';
+                    also.textContent = `Also in ${p.also_in.join(' and ')}`;
+                    body.appendChild(also);
+                }
+                if (Array.isArray(p.details) && p.details.length) {
+                    // The product's stored facts, shown in the chat (no model writes them).
+                    const toggle = document.createElement('button');
+                    toggle.className = 'pc-details-toggle';
+                    toggle.type = 'button';
+                    toggle.textContent = 'Details';
+                    const list = document.createElement('ul');
+                    list.className = 'pc-details';
+                    list.hidden = true;
+                    for (const fact of p.details) {
+                        const li = document.createElement('li');
+                        li.textContent = fact;
+                        list.appendChild(li);
+                    }
+                    toggle.addEventListener('click', () => {
+                        list.hidden = !list.hidden;
+                        toggle.textContent = list.hidden ? 'Details' : 'Hide details';
+                    });
+                    body.append(toggle, list);
+                }
                 if (p.link && /^https:\/\//.test(p.link)) {
                     const a = document.createElement('a');
                     a.className = 'pc-link';
@@ -760,6 +789,11 @@
             addMessage(message, 'user');
             if (typeof text !== 'string') messageInput.value = '';
             sendButton.disabled = true;
+            if (pendingConfirm) {  // typed past the Yes/No buttons: the server decides what the text means
+                pendingConfirm.remove();
+                pendingConfirm = null;
+                messageInput.placeholder = 'Type your message...';
+            }
 
             const typingRow = document.createElement('div');
             typingRow.className = 'typing-row';
@@ -822,7 +856,17 @@
                 if (!resp.ok) { localStorage.removeItem('chat_session_id'); showWelcome(); return; }
                 const data = await resp.json();
                 if (data.messages && data.messages.length > 0) {
-                    for (const msg of data.messages) addMessage(msg.content, msg.role === 'user' ? 'user' : 'assistant');
+                    // Redraw each reply as it was shown: its cards, chips and orders come from the saved parts.
+                    let lastRow = null;
+                    for (const msg of data.messages) {
+                        const parts = msg.parts || {};
+                        const row = addMessage(msg.content, msg.role === 'user' ? 'user' : 'assistant', null, parts.orders || null);
+                        if (parts.products && parts.products.length) addProductCards(row, parts.products);
+                        if (parts.active_filters && parts.active_filters.length) addFilterChips(row, parts.active_filters);
+                        if (msg.role !== 'user') lastRow = row;
+                    }
+                    // A Yes/No question still waiting gets its buttons back.
+                    if (data.waiting && data.waiting.type === 'confirm_cancel' && lastRow) addConfirmButtons(lastRow);
                     return;
                 }
             } catch(e) { /* fall through */ }

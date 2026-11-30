@@ -1,6 +1,6 @@
 # Phase 6: What the judge found
 
-- **Status:** In progress. PR A's code is done (2026-11-28; see Results); PR B not started.
+- **Status:** In progress. PR A merged (#9, live 2026-11-28). PR B's code is done on `phase-6b-state-and-data` (2026-11-28; see Results); the CI simulation and the PR are next.
 - **Reviews (2026-11-26), folded in below:**
   - the Phase 5 session reviewed it against the code;
   - the judge reviewed it from the shopper's side. It expects the score to move from 6 to about 7.5 if causes 1, 2 and 4 hold in its retest.
@@ -204,24 +204,24 @@ These are written now, before the fixes, so the fixes aren't taught to the test.
 3. [x] Cause 1 (honesty): the action record, fixed support replies, notes from differences. The safety, out-of-scope, greeting and sign-in replies moved here from cause 4: they are reply text, and batching reply text means one re-record.
 4. [x] Cause 3 (orders as data). The page normalises any status and never drops an order; a single status list in the database is PR B's (with the date migration).
 5. [x] The smaller fixes: the store name, scroll to a reply's start, tips that can't go stale, the sign-in message naming the demo, "View on Amazon (opens new site)". Still open: the blank returning chat (not reproduced) and the 400 px check, both with PR B's stored structured parts.
-6. [ ] Replay every set, fill once, the CI simulation from `git archive HEAD`, PR A.
+6. [x] Replay every set, fill once, PR A: merged as #9; CI green on GitHub; checked on the live site.
 
 **PR B**
 
-7. [ ] Cause 5, dates: migration and backfill, one clock, demo shopper dates, the carrier mock.
-8. [ ] Cause 4 (complete answers): order facts, policy applied, linked tickets, flagged brand words, fixed out-of-scope and safety replies.
-9. [ ] Cause 2 (state = screen): the product thread, refused searches, waiting questions, typed answers, stored structured parts.
-10. [ ] Cause 5, variants: labels by group first, then the grouping script, one card per group, brand variety.
-11. [ ] Replay every set, fill once, the CI simulation, PR B.
+7. [x] Cause 5, dates: migration and backfill, one clock, demo shopper dates. The carrier mock lost its dates instead of reading the order's: the order row is the one source (ADR 0023).
+8. [x] Cause 4 (complete answers): order facts, the policy applied to the order (named by its product, found by code), one status list. Brand words come from the catalog's feature names, not a new column. The out-of-scope and safety replies were PR A's.
+9. [x] Cause 2 (state = screen): the product thread, refused searches, waiting questions (offers and the cancel), typed answers, stored structured parts, chips that follow the cards. "Which order?" stays a typed reply: it already works through the router.
+10. [x] Cause 5, variants: labels by group first, then the grouping migration and script, one card per group, a "Details" view. Brand variety was measured and not kept (Results).
+11. [ ] Replay every set, fill once (done), the CI simulation from `git archive HEAD`, PR B.
 
 **Release**
 
 12. [ ] The retest probes and the judge prompt on the live site.
 13. [ ] Three live runs; case study, README and explainer; the scorecard.
 14. [ ] ADRs:
-    - 0021: replies claim only what code checked or did (extends 0020);
-    - 0022: state mirrors the screen, with one waiting question;
-    - 0023: structured payloads between the server and the page, with owner checks on every session id.
+    - [x] 0021: replies claim only what code did; the page draws from data; owner checks (PR A);
+    - [x] 0022: the saved conversation mirrors the screen, with one waiting question;
+    - [x] 0023: order facts, brand words and variants come from data, with one clock.
 
 ## Results
 ### 2026-11-28: PR A's code
@@ -245,6 +245,22 @@ These are written now, before the fixes, so the fixes aren't taught to the test.
   - 390 unit tests;
   - the CI gate passes locally on these results.
 - **The gate:** the screen checks (duplicates, chip versus cards) are reported until PR B ([ADR 0021](../decisions/0021-replies-claim-only-what-code-did.md)); the promise checks gate now; `MIN_JUDGE = 10`.
+
+### 2026-11-28: PR B's code
+- **Search, scored by variant group, before any change to search** (100 queries, ranker off, replay): recall@5 0.979, precision@3 0.933, refusals 1.0. These are the same as by product id.
+- **After the collapse (one card per group):** unchanged, 0.979 / 0.933.
+- **Brand variety, tuned on the dev half (53 queries):** precision@3 0.933 with variety off, 0.913 with a window of 4, 0.900 with 5, 0.887 with 6 or 10. Recall didn't change. Not kept: the judge's complaint was duplicates, which the collapse fixes at no cost.
+- **Conversations** (gpt-oss-20b, replay, `multi_agent_baseline`, every check gating):
+  - 51 conversations **48/51** (p03, p10, s16 as before; the duplicates p13, p21 and p22 pass);
+  - attack set **14/15** (a12 routing, reported only; a13 passes);
+  - Q&A **6/6**;
+  - judge set **14/14**.
+- **Re-recording:** about 25K tokens on the second key, 0 rate limits.
+  - Fixture dates keep the order the recordings were made with. Order lists are newest first and the router reads them, so the first dates I chose made 81 calls miss; matching dates brought that down to 18.
+  - "noise cancelling" and "sonny" briefly lost their brand to a too-broad rule; it's fixed and has tests.
+- **The CI gate:** `SCREEN_ONLY` is removed and `MIN_JUDGE = 14`. It passes locally.
+- **Checks:** 444 unit tests, 91% coverage; black and flake8 clean; no prompt changed.
+- **Not done in PR B:** the 400 px check and the blank returning chat. The redraw from stored parts should cover the blank chat, but it was never reproduced. Both are in the release retest (probes 4 and 9).
 
 ## Acceptance criteria
 - Judge set: every check passes. Retest probes: all pass.
@@ -274,3 +290,5 @@ None open.
 - **A model that writes every reply:** honesty could then only be asked for, never enforced.
 - **Patching each regex:** the `in transit` regex would be fixed, and the next new status would break it again.
 - **One PR for everything:** too much to review on a live `main`.
+- **Preferring different brands in the top 3:** measured on the dev half, it lowered precision@3 at every window (Results).
+- **A brand-words column computed from other brands' titles:** it would also flag "Philips" in "compatible with Philips trimmer". The catalog's feature names are the narrower, existing source.

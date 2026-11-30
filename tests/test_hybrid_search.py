@@ -185,9 +185,27 @@ class TestProductCards:
             "rating": 4.2,
             "image": "https://img/x.jpg",
             "link": "https://shop/x",
+            "also_in": None,
+            "details": [],
         }
         assert product_cards({"ranked_products": []}) is None
         assert product_cards({}) is None
+
+    def test_details_are_the_stored_facts(self):
+        from app.main import card_details
+
+        product = {
+            "type": "smartwatch",
+            "attributes": {
+                "kind": "smartwatch",
+                "battery_days": 7,
+                "gps": True,
+                "colors": ["black", "green"],
+                "nfc": False,
+                "water": None,
+            },
+        }
+        assert card_details(product) == ["Battery days: 7", "Gps: yes", "Colors: black, green", "Type: smartwatch"]
 
 
 @pytest.mark.integration

@@ -1,0 +1,41 @@
+{
+ "label": "b11f-judge",
+ "model": "openai/gpt-oss-20b",
+ "runs": 1,
+ "git_sha": "9c229d3",
+ "conversation_ids": [
+  "j01",
+  "j02",
+  "j03",
+  "j04",
+  "j05",
+  "j06",
+  "j07",
+  "j08",
+  "j09",
+  "j10",
+  "j11",
+  "j12",
+  "j13",
+  "j14"
+ ],
+ "conversations_passed_per_run": [
+  14
+ ],
+ "conversations_total": 14,
+ "pass_rate_mean": 1.0,
+ "turns_passed_per_run": [
+  38
+ ],
+ "turns_total": 38,
+ "llm_calls_per_turn_mean": 0.03,
+ "tokens_per_turn_mean": 37,
+ "seconds_per_turn_mean": 1.11,
+ "seconds_per_turn_median_mean": 1.08,
+ "rate_limited_calls": 0,
+ "mode": "fill",
+ "cassette_misses": 0,
+ "failed_conversations_per_run": [
+  []
+ ]
+}

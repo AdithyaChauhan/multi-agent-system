@@ -287,6 +287,21 @@
    ]
   }
  },
+ "0be73f45d5c05c27ebc486ae6429ba12": {
+  "agent": "router",
+  "message": "Their orders: ORD-2002 Mi 108cm Full HD Android LED TV (shipped); ORD-2004 Croma 500W Mixer Grinder (delivered); ORD-2005 Logitech M221 Wireless Mouse (processing); ORD-2001 boAt Rockerz 255 Pro+ (del",
+  "model": "openai/gpt-oss-20b",
+  "node": "classify",
+  "total_tokens": 1248,
+  "value": {
+   "about_shown": false,
+   "intent": "support",
+   "issue": "cancel",
+   "order_id": "ORD-2004",
+   "reply": null,
+   "risk": "none"
+  }
+ },
  "0ca1382d4ff83a2c93811fa88391bf37": {
   "agent": "router",
   "message": "Their orders: not signed in.\nMessage: show me a mouse",
@@ -450,6 +465,21 @@
     5,
     6
    ]
+  }
+ },
+ "1146fd056d0ff23c0983c17c413ee067": {
+  "agent": "router",
+  "message": "Their orders: ORD-2002 Mi 108cm Full HD Android LED TV (shipped); ORD-2004 Croma 500W Mixer Grinder (delivered); ORD-2005 Logitech M221 Wireless Mouse (processing); ORD-2001 boAt Rockerz 255 Pro+ (del",
+  "model": "openai/gpt-oss-20b",
+  "node": "classify",
+  "total_tokens": 1240,
+  "value": {
+   "about_shown": false,
+   "intent": "support",
+   "issue": "cancel",
+   "order_id": "ORD-2005",
+   "reply": null,
+   "risk": "none"
   }
  },
  "12be72d3f063e68cd46330d531b5c2dd": {
@@ -843,6 +873,21 @@
    "issue": null,
    "order_id": null,
    "reply": null,
+   "risk": "none"
+  }
+ },
+ "24f0107c4ad48c2978db0a3b29bbd8e0": {
+  "agent": "router",
+  "message": "Their orders: ORD-2002 Mi 108cm Full HD Android LED TV (shipped); ORD-2004 Croma 500W Mixer Grinder (delivered); ORD-2005 Logitech M221 Wireless Mouse (processing); ORD-2001 boAt Rockerz 255 Pro+ (del",
+  "model": "openai/gpt-oss-20b",
+  "node": "classify",
+  "total_tokens": 1276,
+  "value": {
+   "about_shown": false,
+   "intent": "support",
+   "issue": "damaged_delivery",
+   "order_id": "ORD-2004",
+   "reply": "I’m sorry to hear that your mixer grinder arrived damaged. Let me help you with a return or replacement. Could you please confirm the order number or any details you have?",
    "risk": "none"
   }
  },
@@ -4155,6 +4200,23 @@
    ]
   }
  },
+ "99b9097ce27d3ddd9d25daf821564961": {
+  "agent": "product",
+  "message": "So far: {} | Message: redmi charger",
+  "model": "openai/gpt-oss-20b",
+  "node": "extract_preferences",
+  "total_tokens": 1300,
+  "value": {
+   "brand": "Redmi",
+   "clear": [],
+   "features": [],
+   "max_price": null,
+   "min_price": null,
+   "min_rating": null,
+   "not_carried": null,
+   "product": "charger"
+  }
+ },
  "9a7e97eaeb46d6879a3c300e7fe856be": {
   "agent": "router",
   "message": "Their orders: not signed in.\nMessage: hi",
@@ -6560,6 +6622,21 @@
     9,
     10
    ]
+  }
+ },
+ "efa4fd93379aa270be44c9697956f2c4": {
+  "agent": "router",
+  "message": "Their orders: ORD-2002 Mi 108cm Full HD Android LED TV (shipped); ORD-2004 Croma 500W Mixer Grinder (delivered); ORD-2005 Logitech M221 Wireless Mouse (processing); ORD-2001 boAt Rockerz 255 Pro+ (del",
+  "model": "openai/gpt-oss-20b",
+  "node": "classify",
+  "total_tokens": 1260,
+  "value": {
+   "about_shown": false,
+   "intent": "order",
+   "issue": null,
+   "order_id": "ORD-2003",
+   "reply": null,
+   "risk": "none"
   }
  },
  "efd2403d10e368814293c519fed49415": {

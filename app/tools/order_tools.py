@@ -1,11 +1,20 @@
-from typing import Optional
+from typing import List, Optional
+
+from app.core.clock import local_date
+from app.core.logger import get_logger, get_request_id
 from app.db.database import SessionLocal
 from app.models.order import Order
-from app.core.logger import get_logger, get_request_id
-
-from typing import List
 
 logger = get_logger("app.tools.order_tools")
+
+
+def order_dates(order: Order) -> dict:
+    """The order's dates in India: placed, delivered, expected (None when not known)."""
+    return {
+        "ordered_at": local_date(order.created_at),
+        "delivered_at": local_date(order.delivered_at),
+        "expected_at": local_date(order.expected_at),
+    }
 
 
 def fetch_order_from_db(order_id: str, user_id: str) -> Optional[dict]:
@@ -30,6 +39,7 @@ def fetch_order_from_db(order_id: str, user_id: str) -> Optional[dict]:
             "status": order.status,
             "carrier": order.carrier,
             "tracking_id": order.tracking_id,
+            **order_dates(order),
         }
 
     finally:
@@ -38,8 +48,6 @@ def fetch_order_from_db(order_id: str, user_id: str) -> Optional[dict]:
 
 def fetch_user_orders(user_id: str) -> List[dict]:
     """Fetch all orders for a given user"""
-    from app.models.order import Order
-
     db = SessionLocal()
     try:
         # Newest first; id breaks ties, or Postgres returns tied rows in storage order, which
@@ -55,6 +63,7 @@ def fetch_user_orders(user_id: str) -> List[dict]:
                 "status": o.status,
                 "tracking_id": o.tracking_id,
                 "created_at": o.created_at.isoformat() if o.created_at else None,
+                **order_dates(o),
             }
             for o in orders
         ]

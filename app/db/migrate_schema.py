@@ -59,25 +59,31 @@ def migrate_schema():
         print("✓ Schema migration complete (with SSO support)")
 
 
-def ensure_support_ticket_priority_column() -> None:
-    """Add support_tickets columns missing from older databases (SQLite or Postgres restores)."""
-    inspector = inspect(engine)
-    if "support_tickets" not in inspector.get_table_names():
-        return
-
-    column_names = {column["name"] for column in inspector.get_columns("support_tickets")}
-    additions = {
+# Columns newer than some databases the app may start on (SQLite test files, Postgres restores).
+# Alembic adds them on a migrated database; this keeps the others readable.
+ADDED_COLUMNS = {
+    "support_tickets": {
         "priority": "VARCHAR",
         "safety_alert": "BOOLEAN DEFAULT FALSE",  # FALSE, not 0: Postgres rejects an integer default
-    }
+    },
+    # Phase 6, migration d6b2e8f1a4c7
+    "orders": {"delivered_at": "TIMESTAMP WITH TIME ZONE", "expected_at": "TIMESTAMP WITH TIME ZONE"},
+    "messages": {"parts": "JSON"},
+}
 
-    missing_columns = {name: ddl for name, ddl in additions.items() if name not in column_names}
-    if not missing_columns:
-        return
 
+def ensure_added_columns() -> None:
+    """Add the columns in ADDED_COLUMNS that an older database is missing."""
+    inspector = inspect(engine)
+    tables = set(inspector.get_table_names())
     with engine.connect() as conn:
-        for column_name, ddl in missing_columns.items():
-            conn.execute(text(f"ALTER TABLE support_tickets ADD COLUMN {column_name} {ddl}"))
+        for table, additions in ADDED_COLUMNS.items():
+            if table not in tables:
+                continue
+            present = {column["name"] for column in inspector.get_columns(table)}
+            for column_name, ddl in additions.items():
+                if column_name not in present:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column_name} {ddl}"))
         conn.commit()
 
 

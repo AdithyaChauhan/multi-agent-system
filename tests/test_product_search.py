@@ -143,15 +143,17 @@ class TestReplies:
 
     def test_dropped_features_are_named(self):
         prefs = {"product": "headphones", "features": ["noise cancelling"]}
-        text = self._format(prefs, [{**_product(1), "llm_tier": 0}], relaxed=["attributes"])
+        text = self._format(prefs, [{**_product(1), "type": "headphones", "llm_tier": 0}], relaxed=["attributes"])
         assert "don't confirm noise cancelling" in text
 
     def test_brand_we_do_not_carry(self):
-        text = self._format({"product": "speaker", "brand": "Bose"}, [{**_product(1, brand="JBL"), "llm_tier": 1}])
+        text = self._format(
+            {"product": "speaker", "brand": "Bose"}, [{**_product(1, brand="JBL"), "type": "speaker", "llm_tier": 1}]
+        )
         assert text.startswith("We don't carry Bose speaker")
 
     def test_brand_we_carry_outside_the_filters(self):
-        ranked = [{**_product(1, brand="boAt"), "llm_tier": 1}]
+        ranked = [{**_product(1, brand="boAt"), "type": "headphones", "llm_tier": 1}]
         with patch.object(pa, "search_products", return_value=[_product(9, brand="Sony")]):
             text = pa.format_recommendations(
                 {"preferences": {"product": "headphones", "brand": "Sony"}, "ranked_products": ranked}

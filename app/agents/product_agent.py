@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, field_validator
 from app.agents.state import ProductInput, ProductOutput, ProductState, SearchInput, SearchOutput, SearchState
 from app.catalog.features import features_to_filters, match_attributes
 from app.catalog.runtime import catalog_blurb, fold_brand, get_catalog
+from app.catalog.variants import one_per_group
 from app.catalog.schema import norm
 from app.tools.product_tools import search_products
 from app.core import config
@@ -142,6 +143,62 @@ def ground_product(patch: dict, message: str, previous: dict) -> dict:
     return patch
 
 
+RATING_WORDS = re.compile(r"\b\d(?:\.\d)?\s*(?:★|stars?|\+)|\brat(?:ed|ing)\b", re.IGNORECASE)
+
+
+def switch_product(patch: dict, message: str, previous: dict) -> dict:
+    """Code decides that the product changed: the message names another kind of product we sell, and
+    the model kept the old one (or gave none), e.g. "do you sell kettles" 14 turns after laptops."""
+    if not previous.get("product"):
+        return patch
+    catalog = get_catalog()
+    named, _, word = catalog.product_in(message)
+    old, _ = catalog.resolve_product(previous["product"])
+    if named is None or not named.served or old is None or named.name == old.name:
+        return patch
+    given, _ = catalog.resolve_product(patch.get("product"))
+    return {**patch, "product": word} if given is None or given.name == old.name else patch
+
+
+def restated_for_new_product(patch: dict, message: str, previous: dict) -> dict:
+    """A new kind of product starts a new search: a filter the model copied from the old search (the same
+    value) is kept only when this message states it again ("kettles" after "laptop under 60k" has no
+    budget). A value the old search didn't have is the shopper's own, typos included ("samsng tv")."""
+    if not patch.get("product") or not _different_product(previous.get("product"), patch["product"]):
+        return patch
+    text = norm(message)
+    out = dict(patch)
+    brand = out.get("brand")
+    if brand and fold_brand(brand) == fold_brand(previous.get("brand") or "") and not get_catalog().brands_in(message):
+        out["brand"] = None
+    for name, stated in (("max_price", PRICE_WORDS), ("min_price", PRICE_WORDS), ("min_rating", RATING_WORDS)):
+        if out.get(name) is not None and out[name] == previous.get(name) and not stated.search(message):
+            out[name] = None
+    old = {norm(f) for f in previous.get("features") or []}
+    out["features"] = [
+        f
+        for f in out.get("features") or []
+        if norm(f) not in old or any(w in text for w in norm(f).split() if len(w) > 2)
+    ]
+    return out
+
+
+def drop_feature_brand(patch: dict, message: str) -> dict:
+    """The model read a brand out of a feature name ("noise cancelling" -> the brand Noise): the message
+    uses the brand's word only inside feature names the catalog knows, so it asked for no brand."""
+    brand = patch.get("brand")
+    if not brand:
+        return patch
+    catalog = get_catalog()
+
+    def words(text: str) -> set:
+        return {fold_brand(w) for w in re.findall(r"[a-z0-9+-]+", text)}
+
+    key = fold_brand(brand)
+    used_only_in_features = key in words(norm(message)) and key not in words(catalog.without_features(message))
+    return {**patch, "brand": None} if used_only_in_features else patch
+
+
 def extract_preferences(state: ProductState) -> dict:
     """LLM node: previous filters + new message → what changed; code merges it into the filters."""
     previous = {k: v for k, v in (state.get("preferences") or {}).items() if k in EMPTY_PREFERENCES and v}
@@ -157,6 +214,7 @@ def extract_preferences(state: ProductState) -> dict:
         schema=ProductSearch,
     )
     out = ground_product(parsed.model_dump() if parsed is not None else {}, message, previous)
+    out = drop_feature_brand(out, message)
 
     # Whether we sell something is decided by the catalog, not the model: a type we stock but don't
     # sell (phones, laptops, tablets) gets its suggestion, and a "not carried" word that names a type
@@ -182,7 +240,14 @@ def extract_preferences(state: ProductState) -> dict:
         if match is not None:  # "lint remover" under a renamed type, "fuzz balls" -> lint remover
             not_carried = None
             out["product"], out["not_carried"] = match["word"], None
-    preferences = merge_preferences(state.get("preferences") or {}, out)
+    if not_carried is None:
+        out = restated_for_new_product(switch_product(out, message, previous), message, previous)
+    # A refused search saves nothing: "we don't carry laptops" mustn't leave "laptop" as the search.
+    preferences = (
+        merge_preferences(state.get("preferences") or {}, out)
+        if not_carried is None
+        else {**EMPTY_PREFERENCES, **(state.get("preferences") or {})}
+    )
     logger.info(
         f"request_id={get_request_id()} | EXTRACTED: {json.dumps(out)} | MERGED: {json.dumps(preferences)}"
         f" | not_carried={not_carried}"
@@ -211,13 +276,21 @@ def apply_filter_edit(state: ProductState) -> dict:
     edit = state.get("filter_edit") or {}
     prefs = {**EMPTY_PREFERENCES, **(state.get("preferences") or {})}
     field = edit.get("field")
-    if field == "features":
+    if field == "offer":  # an accepted offer ("laptop bags instead?" "yes"): a new search for that product
+        prefs = {**EMPTY_PREFERENCES, "product": edit.get("value")}
+    elif field == "features":
         prefs["features"] = [f for f in prefs.get("features") or [] if f != edit.get("value")]
     elif field in FILTER_FIELDS:
         prefs[field] = None
     else:
         logger.info(f"request_id={get_request_id()} | filter edit ignored | {edit}")
-    return {"preferences": prefs, "not_carried": None, "relaxed_filters": [], "active_filters": active_filters(prefs)}
+    return {
+        "preferences": prefs,
+        "not_carried": None,
+        "relaxed_filters": [],
+        "active_filters": active_filters(prefs),
+        "waiting": None,
+    }
 
 
 # A budget ("under 2000", "₹1500"); order ids like ORD-2005 are not prices.
@@ -240,9 +313,7 @@ def names_a_search(message: str) -> bool:
     """
     message = message or ""
     catalog = get_catalog()
-    words = re.findall(r"[a-z0-9+-]+", norm(message))
-    phrases = words + [f"{a} {b}" for a, b in zip(words, words[1:])]
-    if PRICE_WORDS.search(message) or any(fold_brand(p) in catalog.brands for p in phrases if len(fold_brand(p)) >= 2):
+    if PRICE_WORDS.search(message) or catalog.brands_in(message):
         return True
     if LIST_REFERENCE.search(message):
         return False
@@ -277,11 +348,14 @@ def respond_unavailable(state: ProductState) -> dict:
     item = info.get("item") or "that"
     suggestion = info.get("suggestion")
     reply = f"Sorry, we don't carry {item}."
-    if suggestion:
-        reply += f" Would you like to see our {suggestion} range instead?"
-    else:
-        reply += f" Here's what we do carry:\n\n{CATALOG_BLURB}"
-    return {"final_response": reply}
+    if not suggestion:
+        return {"final_response": f"{reply} Here's what we do carry:\n\n{CATALOG_BLURB}"}
+    question = f"Would you like to see our {suggestion} range instead?"
+    # The offer waits for its answer: a "yes" next turn searches for the suggestion (router.answer_waiting).
+    return {
+        "final_response": f"{reply} {question}",
+        "waiting": {"kind": "offer", "product": suggestion, "question": question},
+    }
 
 
 def route_after_extraction(state: ProductState) -> Literal["search", "ask", "unavailable"]:
@@ -417,7 +491,7 @@ def rank_products(state: ProductState) -> dict:
         return {"ranked_products": []}
     if config.PRODUCT_RANKER == "off":  # the search order as it is (evals measure retrieval this way)
         prefs = state.get("preferences") or {}
-        return {"ranked_products": [{**p, "llm_tier": 0, "score": score(p, prefs)} for p in candidates[:5]]}
+        return {"ranked_products": cards([{**p, "llm_tier": 0, "score": score(p, prefs)} for p in candidates], state)}
     listing = "\n".join(
         f"{i}. {p['name'][:60]} | ₹{p['price']} | {p['rating']}★ | {p.get('brand') or 'N/A'}"
         for i, p in enumerate(candidates, 1)
@@ -449,7 +523,14 @@ def rank_products(state: ProductState) -> dict:
         wanted = search_filters(prefs)["product_type"]
         same_type = [p for p in candidates if wanted and p.get("type") == wanted]
         picked = [{**p, "llm_tier": 1, "score": score(p, prefs)} for p in same_type]
-    return {"ranked_products": picked[:5]}
+    return {"ranked_products": cards(picked, state)}
+
+
+def cards(ranked: list, state: ProductState) -> list:
+    """The top 5 as cards, one per variant group ("also in green and silver"). After ranking, so the
+    ranker's input doesn't change. Preferring different brands was measured and not kept: it lowered
+    precision@3 on the dev queries at every window tried (0.933 -> 0.887-0.913, 2026-11-28)."""
+    return one_per_group(ranked, state.get("search_results") or [])[:5]
 
 
 def score(product: dict, prefs: dict) -> float:
@@ -472,7 +553,7 @@ def order_by_score(state: ProductState) -> dict:
     result already is what they asked for; order them by rating, budget fit and feature match."""
     prefs = state.get("preferences") or {}
     scored = [{**p, "llm_tier": 0, "score": score(p, prefs)} for p in (state.get("search_results") or [])[:10]]
-    return {"ranked_products": sorted(scored, key=lambda p: -p["score"])[:5]}
+    return {"ranked_products": cards(sorted(scored, key=lambda p: -p["score"]), state)}
 
 
 def route_after_search(state: ProductState) -> Literal["rank", "score"]:
@@ -536,15 +617,34 @@ def format_recommendations(state: ProductState) -> dict:
     # among them, one is over budget, a feature had to be dropped. The search loop's history alone is no
     # evidence (it reported "widened the price" when the price was never the problem), and neither is the
     # ranker's `exact` list (empty in 65% of gpt-oss-20b's answers, matching results included).
-    notes = [n for n in [_brand_note(prefs, top3).strip(), *differences(prefs, top3, relaxed)] if n]
+    shown_kind = kind_on_screen(prefs, top3)
+    if shown_kind:  # the cards are another kind of product: the reply, the chip and the search follow them
+        notes = [f"None of these is a {_label(prefs)}: the closest matches are all {shown_kind}."]
+        prefs = {**EMPTY_PREFERENCES, "product": shown_kind}
+    else:
+        notes = [n for n in [_brand_note(prefs, top3).strip(), *differences(prefs, top3, relaxed)] if n]
     lines = ["\n".join(notes) + "\n" if notes else "Here's what I found:\n"]
     for i, p in enumerate(top3, 1):
         rating = f"{p['rating']:.1f}/5" if p.get("rating") is not None else "Not rated"
         lines.append(f"{i}. **{p.get('title') or p['name']}** — {p.get('brand') or 'Unknown brand'}")
-        lines.append(f"   ₹{p['price']:,} · {rating}")
+        also = f" · also in {' and '.join(p['also_in'])}" if p.get("also_in") else ""
+        lines.append(f"   ₹{p['price']:,} · {rating}{also}")
         lines.append("")
     shown = [{k: p.get(k) for k in ("product_id", "title", "brand", "price")} for p in top3]
-    return {"final_response": "\n".join(lines), "shown_products": shown}
+    out = {"final_response": "\n".join(lines), "shown_products": shown}
+    if shown_kind:
+        out.update(preferences=prefs, active_filters=active_filters(prefs))
+    return out
+
+
+def kind_on_screen(prefs: dict, shown: list) -> Optional[str]:
+    """The one kind of product every card is, when none is the kind searched for ("amazon fire tv stick or
+    a fire-boltt watch" showed watches under a "tv accessory" chip). None when the cards match the search."""
+    wanted, _ = get_catalog().resolve_product(prefs.get("product"))
+    kinds = {p.get("type") for p in shown}
+    if wanted is None or not shown or wanted.name in kinds or len(kinds) != 1 or None in kinds:
+        return None
+    return kinds.pop()
 
 
 def respond_no_results(state: ProductState) -> dict:

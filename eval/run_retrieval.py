@@ -58,6 +58,21 @@ def is_daily_cap(exc: Exception) -> bool:
     return type(exc).__name__ == "RateLimitError" and ("per day" in text or "tpd" in text or "rpd" in text)
 
 
+# product id -> variant group (Phase 6): queries are scored by group when the database has them.
+GROUPS: dict = {}
+
+
+def load_groups() -> dict:
+    from sqlalchemy import inspect, text
+    from app.db.database import engine
+
+    if "variant_group" not in {c["name"] for c in inspect(engine).get_columns("products")}:
+        return {}
+    with engine.connect() as conn:
+        rows = conn.execute(text("SELECT product_id, variant_group FROM products WHERE variant_group IS NOT NULL"))
+        return {pid: f"group-{g}" for pid, g in rows}
+
+
 def run_turn(graph, message: str, preferences, history: list) -> dict:
     return graph.invoke(
         {
@@ -101,7 +116,7 @@ def run_query(graph, query: dict, args) -> dict:
         "preferences": out.get("preferences"),
         "relaxed": out.get("relaxed_filters") or [],
         "reply": reply[:300],
-        "score": score_query(query, shown, reply),
+        "score": score_query(query, shown, reply, GROUPS),
         "llm_calls": after["calls"] - before["calls"],
         "tokens": after["tokens"] - before["tokens"],
         "seconds": round(seconds, 2),
@@ -185,6 +200,7 @@ def main() -> int:
         return 1
 
     quiet_app_loggers()
+    GROUPS.update(load_groups())
 
     data = json.loads(QUERIES_FILE.read_text(encoding="utf-8"))
     queries = data["queries"]
@@ -202,6 +218,7 @@ def main() -> int:
         "mode": args.mode,
         "database": urlparse(args.database_url).path.lstrip("/"),  # name only: never the credentials
         "cassette": str(cassette.relative_to(REPO)) if cassette.is_relative_to(REPO) else str(cassette),
+        "scored_by": "variant group" if GROUPS else "product id",
         "started": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "queries": [],
     }

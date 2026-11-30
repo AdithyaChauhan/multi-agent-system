@@ -32,6 +32,7 @@ def product_dict(p: Product, type_name: Optional[str], brand_name: Optional[str]
         "attributes": p.attributes or {},
         "image": p.img_link,
         "link": p.product_link,
+        "variant_group": p.variant_group,
     }
 
 

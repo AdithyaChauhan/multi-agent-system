@@ -7,6 +7,9 @@ Definitions (see docs/plans/phase-0-measuring-stick.md):
 - MRR: mean of 1 / rank of the first hit in the top 5.
 - empty rate: share of queries that should show products but showed none.
 - correct-refusal rate: out-of-scope queries that showed nothing and said so.
+
+Scored by variant group when the run passes `groups` (Phase 6): a labelled product's other colours, or its
+duplicate listing, count as the same product, so collapsing variants into one card isn't scored as a miss.
 """
 
 import math
@@ -15,12 +18,15 @@ import re
 REFUSAL = re.compile(r"don.t carry|do not carry|not available|couldn.t find|no \w+ (match|found)", re.IGNORECASE)
 
 
-def score_query(query: dict, shown: list, reply: str) -> dict:
-    """Score one query. `shown` is the product ids the shopper saw, in display order."""
+def score_query(query: dict, shown: list, reply: str, groups: dict | None = None) -> dict:
+    """Score one query. `shown` is the product ids the shopper saw, in display order; `groups` maps a
+    product id to its variant group."""
     if query.get("expect_none"):
         return {"kind": "none", "correct_refusal": not shown and bool(REFUSAL.search(reply or "")), "shown": len(shown)}
-    exact = set(query["expect"]["exact"])
-    ok = set(query["expect"]["ok"])
+    group = (lambda pid: groups.get(pid, pid)) if groups else (lambda pid: pid)
+    shown = [group(pid) for pid in shown]
+    exact = {group(pid) for pid in query["expect"]["exact"]}
+    ok = {group(pid) for pid in query["expect"]["ok"]}
     target = exact or ok
     relevant = exact | ok
     top3 = shown[:3]

@@ -6,7 +6,9 @@ from typing import Literal
 from langgraph.graph import END, StateGraph
 
 from app.agents.state import OrderInput, OrderOutput, OrderState
+from app.core.clock import day_text
 from app.core.logger import get_logger, get_request_id
+from app.core.order_facts import ON_ITS_WAY, arrival_sentence, return_sentence, return_window, status_key
 from app.tools.order_tools import fetch_order_from_db, fetch_user_orders
 from app.tools.shipment_tools import fetch_tracking_info
 
@@ -79,32 +81,42 @@ def respond_not_found(state: OrderState) -> dict:
 
 
 def order_status(state: OrderState) -> dict:
-    """Status from the database, plus live carrier data when the tracking API has it."""
+    """Status and key date from the database, plus where the carrier last scanned it.
+
+    Dates come from the order row and the one clock (`app.core.order_facts`). The carrier only adds a
+    location: its own status words and dates are a second source that could contradict the order.
+    """
     order = state.get("order_data") or {}
-    status = (order.get("status") or "").lower().replace(" ", "_")
+    status = status_key(order.get("status"))
     what = f"**{order.get('product_name')}** (order {order.get('order_id')})"
     tracking_id = order.get("tracking_id")
     live = fetch_tracking_info(tracking_id) if tracking_id else None
 
     if status == "delivered":
-        reply = f"{what} has been delivered."
-    elif status in ("shipped", "in_transit", "out_for_delivery"):
+        window = return_window(order)
+        if window:
+            reply = f"{what} was delivered on {day_text(window['delivered'])}. {return_sentence(window)}"
+        else:
+            reply = f"{what} has been delivered."
+    elif status in ON_ITS_WAY:
         reply = f"{what} is out for delivery" if status == "out_for_delivery" else f"{what} has shipped"
         if order.get("carrier"):
             reply += f" with {order['carrier']}"
         reply += "."
-        if live:
-            details = [live.get("status"), live.get("current_location") and f"at {live['current_location']}"]
-            reply += " Latest update: " + " ".join(d for d in details if d) + "."
-            if live.get("estimated_delivery"):
-                reply += f" Expected delivery: {live['estimated_delivery']}."
-    elif status in ("processing", "placed"):
-        reply = f"{what} is being prepared and hasn't shipped yet."
-    elif status in ("cancelled", "canceled"):
+        arrival = arrival_sentence(order)
+        if arrival:
+            reply += f" {arrival}"
+        if live and live.get("current_location"):
+            reply += f" Last carrier scan: {live['current_location']}."
+    elif status == "processing":
+        ordered = order.get("ordered_at")
+        placed = f" was ordered on {day_text(ordered)} and" if ordered else " is being prepared and"
+        reply = f"{what}{placed} hasn't shipped yet, so it can still be cancelled."
+    elif status == "cancelled":
         reply = f"{what} was cancelled."
     else:
         reply = f"{what} has status: {order.get('status')}."
-    if tracking_id and status not in ("processing", "placed", "cancelled", "canceled"):
+    if tracking_id and status not in ("processing", "cancelled"):
         reply += f" Tracking ID: {tracking_id}."
     return {"final_response": reply, "tracking_data": live or {}}
 

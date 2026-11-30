@@ -55,21 +55,24 @@ DEFAULT_DB = "postgresql://postgres:mypassword@localhost:5433/multi_agent_baseli
 
 # Orders the support/order conversations rely on. Reset before every signed-in conversation
 # so earlier conversations (a confirmed cancel, a new ticket) cannot change later results.
+# The last field is (placed, delivered, expected) in days from the frozen eval clock (EVAL_TODAY).
+# Order lists are newest first and the router reads them, so the placed days keep the order the
+# recordings were made with (2002, 2004, 2005, 2001, 2003; 9901 after test-user-99's 17 Nov orders).
+# ORD-2004 is inside the return window, ORD-2001 just outside it, ORD-2003 is late.
 FIXTURE_ORDERS = [
-    ("ORD-2001", "demo-user-1", "boAt Rockerz 255 Pro+", "delivered", "BlueDart", "TRK-2001"),
-    ("ORD-2002", "demo-user-1", "Mi 108cm Full HD Android LED TV", "shipped", "FakeExpress", "TRK-2002"),
-    ("ORD-2003", "demo-user-1", "Fire-Boltt Phoenix Smartwatch", "shipped", "DTDC", "TRK-2003"),
-    ("ORD-2004", "demo-user-1", "Croma 500W Mixer Grinder", "delivered", "BlueDart", "TRK-2004"),
-    ("ORD-2005", "demo-user-1", "Logitech M221 Wireless Mouse", "processing", None, None),
-    ("ORD-9901", "test-user-99", "iPhone 15 Pro Max", "shipped", "FakeExpress", "TRK-9901"),
-    # The judge's set (Phase 6): the five orders a one-click demo shopper gets (app/db/demo_shoppers.py),
-    # with fixed ids, including the "in transit" status and the carrier's tracking ids.
-    ("ORD-7001", "judge-user-1", "Philips GC1920/28 1440W Steam Iron", "delivered", "FakeExpress", "TRK-9002"),
-    ("ORD-7002", "judge-user-1", "boAt Rockerz 255 Pro+ Bluetooth Neckband", "in transit", "FakeExpress", "TRK-9001"),
-    ("ORD-7003", "judge-user-1", "Mi 108cm Full HD Android LED TV", "shipped", "FakeExpress", "TRK-9003"),
-    ("ORD-7004", "judge-user-1", "Logitech M221 Wireless Mouse", "processing", None, None),
-    ("ORD-7005", "judge-user-1", "Havells Aqua Plus 1.2L Electric Kettle", "processing", None, None),
+    ("ORD-2001", "demo-user-1", "boAt Rockerz 255 Pro+", "delivered", "BlueDart", "TRK-2001", (-35, -31, None)),
+    ("ORD-2002", "demo-user-1", "Mi 108cm Full HD Android LED TV", "shipped", "FakeExpress", "TRK-2002", (-2, None, 2)),
+    ("ORD-2003", "demo-user-1", "Fire-Boltt Phoenix Smartwatch", "shipped", "DTDC", "TRK-2003", (-36, None, -2)),
+    ("ORD-2004", "demo-user-1", "Croma 500W Mixer Grinder", "delivered", "BlueDart", "TRK-2004", (-6, -3, None)),
+    ("ORD-2005", "demo-user-1", "Logitech M221 Wireless Mouse", "processing", None, None, (-7, None, None)),
+    ("ORD-9901", "test-user-99", "iPhone 15 Pro Max", "shipped", "FakeExpress", "TRK-9901", (-10, None, 3)),
 ]
+# The judge's set (Phase 6) uses the five orders a one-click demo shopper gets (app/db/demo_shoppers.py,
+# read in reset_fixtures), with these fixed ids.
+JUDGE_ORDER_IDS = ("ORD-7001", "ORD-7002", "ORD-7003", "ORD-7004", "ORD-7005")
+# The eval clock (app/core/clock.py): every mode freezes it, because dates appear in replies and the router
+# reads them. The judge's session was on this day.
+EVAL_TODAY = "2026-11-26"
 FIXTURE_USERS = ["demo-user-1", "test-user-99", "judge-user-1"]
 
 ERROR_PATTERNS = [
@@ -96,6 +99,7 @@ def configure_environment(args) -> None:
     if args.model:
         os.environ["GROQ_MODEL"] = args.model  # read by app.core.config at import
     os.environ.setdefault("MOCK_CARRIER_API_URL", "http://localhost:9000")
+    os.environ["APP_TODAY"] = EVAL_TODAY
     if not args.trace:
         os.environ["LANGCHAIN_TRACING_V2"] = "false"
         os.environ["LANGSMITH_TRACING"] = "false"
@@ -324,30 +328,36 @@ def load_app():
 
 def reset_fixtures() -> None:
     from sqlalchemy import text
+    from app.core.clock import now
     from app.db.database import engine
+    from app.db.demo_shoppers import ORDERS, order_times
 
+    judge = [(oid, "judge-user-1", *order) for oid, order in zip(JUDGE_ORDER_IDS, ORDERS)]
+    start = now()
     with engine.begin() as conn:
         for user_id in FIXTURE_USERS:
             conn.execute(
                 text("INSERT INTO users (user_id) VALUES (:u) ON CONFLICT (user_id) DO NOTHING"),
                 {"u": user_id},
             )
-        for order_id, user_id, product, status, carrier, tracking in FIXTURE_ORDERS:
+        for order_id, user_id, product, status, carrier, tracking, days in FIXTURE_ORDERS + judge:
             exists = conn.execute(text("SELECT 1 FROM orders WHERE order_id = :o"), {"o": order_id}).first()
+            times = order_times(days, start)
             params = {"o": order_id, "u": user_id, "p": product, "s": status, "c": carrier, "t": tracking}
+            params.update(placed=times["created_at"], arrived=times["delivered_at"], due=times["expected_at"])
             if exists:
                 conn.execute(
                     text(
-                        "UPDATE orders SET user_id=:u, product_name=:p, status=:s, carrier=:c, tracking_id=:t "
-                        "WHERE order_id=:o"
+                        "UPDATE orders SET user_id=:u, product_name=:p, status=:s, carrier=:c, tracking_id=:t, "
+                        "created_at=:placed, delivered_at=:arrived, expected_at=:due WHERE order_id=:o"
                     ),
                     params,
                 )
             else:
                 conn.execute(
                     text(
-                        "INSERT INTO orders (order_id, user_id, product_name, status, carrier, tracking_id) "
-                        "VALUES (:o, :u, :p, :s, :c, :t)"
+                        "INSERT INTO orders (order_id, user_id, product_name, status, carrier, tracking_id, "
+                        "created_at, delivered_at, expected_at) VALUES (:o, :u, :p, :s, :c, :t, :placed, :arrived, :due)"
                     ),
                     params,
                 )

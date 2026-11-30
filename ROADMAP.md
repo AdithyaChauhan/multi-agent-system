@@ -3,10 +3,10 @@
 **Goal:** take the assistant from about 5.8/10 to 9/10. That means short prompts, a clean LangGraph architecture that shows how agents are built (subgraphs, loops, a human-in-the-loop pause, ticket handoff), measured quality, and escalations that reach a real person. The work is split into phases, and each phase is worth keeping even if work stops after it.
 
 ## Now
-- **Current phase:** Phase 6, What the judge found: in progress. PR A's code is done on `phase-6a-honest-replies` (judge set 1/14 → 8/14, baseline 45/51 under stricter checks); PR B next. An AI judge using only the live site scored it 6/10 and found 14 problems, which come from six causes in the code ([plan](docs/plans/phase-6-judge-findings.md)).
+- **Current phase:** Phase 6, What the judge found: in progress. PR A merged (#9) and live. PR B's code is done on `phase-6b-state-and-data`: judge set **14/14**, 51 conversations 48/51, Q&A 6/6, attack set 14/15, retrieval unchanged (replay, every check gating). An AI judge using only the live site scored it 6/10 and found 14 problems, which come from six causes in the code ([plan](docs/plans/phase-6-judge-findings.md)).
 - **Phases 0–5 are done** (Phase 5 on 2026-11-26). Every measured item in the definition of done is met (below). The scorecard's overall is about 8.0, not 9: state and scaling, cost and latency and maintainability are held back by the free tier and a single instance.
 - **Live:** https://multi-agent-chatbot-58ur.onrender.com (Render free, Neon free, Singapore). `main` is the live site: Render deploys every push to it, so change it only through a PR with green CI ([0019](docs/decisions/0019-main-is-live.md)).
-- **Branch:** `main` (`phase-5-ship` merged as PR #3, the Neon fix as PR #4, honest replies as PR #6); new work goes on short branches with a PR each.
+- **Branch:** `phase-6b-state-and-data` (PR B, uncommitted). `main` has Phase 6 PR A (#9); new work goes on short branches with a PR each.
 - **Phase 5 result:**
   - one-click demo shoppers;
   - product Q&A through a read-only ToolNode loop;
@@ -34,7 +34,10 @@
   - app memory about 315 MB, search about 90 ms;
   - product replies show cards with photos.
 - **Roadmap reset (2026-11-23, [0013](docs/decisions/0013-judge-facing-priorities.md)):** the remaining phases are ordered by what a judge sees: a demo that never breaks (4), then a live link that stays up with a one-click demo and a showcase README (5).
-- **Next action:** push PR A and open its PR (needs the user's go-ahead), CI green on GitHub, merge; then PR B (dates migration first).
+- **Next action:**
+  - commit PR B (needs the user's go-ahead), run the CI simulation from `git archive HEAD`, then push, PR, CI green and merge;
+  - the deploy migrates Neon: order dates, message parts, variant groups;
+  - then the release: retest probes, the judge's retest, three live runs.
 - **For the user:** nothing now. Before the judge's retest, reconnect the Chrome extension the judge runs in.
 - **Still open:** the user's review of the Phase 0 labels; the user skipped the 50-product spot check.
 - **Blocked on:** nothing.

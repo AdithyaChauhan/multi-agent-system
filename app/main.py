@@ -16,7 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from typing import Optional
 
 from app.db.database import Base, SessionLocal, engine
-from app.db.migrate_schema import ensure_support_ticket_priority_column
+from app.db.migrate_schema import ensure_added_columns
 
 from app.models.user import User
 from app.models.session import Session
@@ -24,6 +24,7 @@ from app.models.message import Message
 
 from langgraph.types import Command
 
+from app.agents.answers import yes_or_no
 from app.agents.router import new_turn, router_graph
 
 from app.schemas.chat import ChatRequest, SessionMessagesResponse, ChatResponse
@@ -116,7 +117,7 @@ def _submit_turn_feedback(run_id: str, user_message: str, response_text: str) ->
 
 
 Base.metadata.create_all(bind=engine)
-ensure_support_ticket_priority_column()
+ensure_added_columns()
 
 seed_demo_data()
 # seed_demo_products()
@@ -355,8 +356,8 @@ def check_resume(session: Session, user_id: str, thread: dict) -> Optional[str]:
     return None
 
 
-def _store_reply(db, session: Session, text: str, run_id=None) -> None:
-    db.add(Message(session_id=session.session_id, role="assistant", content=text, langsmith_run_id=run_id))
+def _store_reply(db, session: Session, text: str, run_id=None, parts: Optional[dict] = None) -> None:
+    db.add(Message(session_id=session.session_id, role="assistant", content=text, langsmith_run_id=run_id, parts=parts))
     db.commit()
     logger.info(f"request_id={get_request_id()} | Assistant message stored")
 
@@ -370,6 +371,7 @@ class Turn:
     config: dict
     graph_input: object = None
     refusal: Optional[str] = None
+    dropped: Optional[dict] = None  # a paused question the shopper typed past (it is dropped; the reply says so)
     endpoint: str = "/chat"
     started: float = field(default_factory=time.perf_counter)
 
@@ -410,7 +412,15 @@ def start_turn(db, request_obj: Request, chat_request: ChatRequest, x_session_id
     turn.refusal = limits.check_turn(limits.caller_key(user_id, client_ip))
     if turn.refusal:
         return turn
-    if chat_request.confirm is None:
+    confirm = chat_request.confirm
+    if confirm is None and not chat_request.remove_filter:
+        # A message typed while a Yes/No question waits: a typed yes or no is the button's answer, through the
+        # same owner check; anything else is a new message, and the question is dropped (ADR 0022).
+        waiting = router_graph.get_state(thread).interrupts
+        if waiting:
+            confirm = yes_or_no(chat_request.message)
+            turn.dropped = waiting[0].value if confirm is None else None
+    if confirm is None:
         history = load_conversation_history(db, session.session_id)
         turn.graph_input = new_turn(
             chat_request.message, user_id, session.session_id, history, filter_edit=chat_request.remove_filter
@@ -418,8 +428,16 @@ def start_turn(db, request_obj: Request, chat_request: ChatRequest, x_session_id
     else:
         turn.refusal = check_resume(session, user_id, thread)
         if not turn.refusal:
-            turn.graph_input = Command(resume={"confirm": chat_request.confirm, "user_id": user_id})
+            turn.graph_input = Command(resume={"confirm": confirm, "user_id": user_id})
     return turn
+
+
+def dropped_note(question: Optional[dict]) -> str:
+    """What didn't happen to a question the shopper typed past: the order is still as it was."""
+    if not question or question.get("type") != "confirm_cancel":
+        return ""
+    order_id = question.get("order_id")
+    return f"\n\nI haven't cancelled **{order_id}**. Say \"cancel {order_id}\" if you still want to."
 
 
 def finish_turn(db, turn: Turn, chat_request: ChatRequest, graph_result: dict, run_id=None) -> ChatResponse:
@@ -427,10 +445,18 @@ def finish_turn(db, turn: Turn, chat_request: ChatRequest, graph_result: dict, r
     paused = graph_result.get("__interrupt__") or []
     action = paused[0].value if paused else None
     text = (action or {}).get("question") or graph_result.get("final_response") or "Something went wrong."
+    if not action:
+        text += dropped_note(turn.dropped)
     logger.info(f"request_id={get_request_id()} | Graph completed | final_response_preview={text[:80]}")
     if run_id:  # per-turn feedback scores to LangSmith, fire-and-forget
         threading.Thread(target=_submit_turn_feedback, args=(run_id, chat_request.message, text), daemon=True).start()
-    _store_reply(db, turn.session, text, run_id)
+    parts = {
+        "active_filters": graph_result.get("active_filters") or None,
+        "products": product_cards(graph_result) if not action else None,
+        "orders": graph_result.get("listed_orders") if not action else None,
+    }
+    parts = {k: v for k, v in parts.items() if v}
+    _store_reply(db, turn.session, text, run_id, parts or None)
     _observe(turn, "answered")
     return ChatResponse(
         session_id=turn.session.session_id,
@@ -438,19 +464,33 @@ def finish_turn(db, turn: Turn, chat_request: ChatRequest, graph_result: dict, r
         response=text,
         action=action,
         run_id=run_id,
-        active_filters=graph_result.get("active_filters"),
-        products=product_cards(graph_result) if not action else None,
-        orders=graph_result.get("listed_orders") if not action else None,
+        active_filters=parts.get("active_filters"),
+        products=parts.get("products"),
+        orders=parts.get("orders"),
     )
 
 
-CARD_FIELDS = ("product_id", "title", "brand", "price", "rating", "image", "link")
+CARD_FIELDS = ("product_id", "title", "brand", "price", "rating", "image", "link", "also_in")
 
 
 def product_cards(graph_result: dict) -> Optional[list]:
-    """The products the reply lists (its top 3), with what a card needs: photo, price, rating, link."""
+    """The products the reply lists (its top 3), with what a card needs: photo, price, rating, link, and
+    the stored facts its "Details" button shows (no model writes them)."""
     shown = (graph_result.get("ranked_products") or [])[:3]
-    return [{k: p.get(k) for k in CARD_FIELDS} for p in shown] or None
+    return [{**{k: p.get(k) for k in CARD_FIELDS}, "details": card_details(p)} for p in shown] or None
+
+
+def card_details(product: dict) -> list:
+    """Up to eight facts from the product's typed attributes ("Battery life: 7 days"), then its type."""
+    facts = []
+    for name, value in (product.get("attributes") or {}).items():
+        if value in (None, "", [], False) or name == "kind":
+            continue
+        shown = "yes" if value is True else ", ".join(map(str, value)) if isinstance(value, list) else str(value)
+        facts.append(f"{name.replace('_', ' ').capitalize()}: {shown}")
+    if product.get("type"):
+        facts.append(f"Type: {product['type']}")
+    return facts[:8]
 
 
 def _refused(db, turn: Turn, outcome: str = "") -> ChatResponse:
@@ -620,9 +660,19 @@ def get_session_messages(session_id: str, request: Request):
         if refusal:
             raise HTTPException(status_code=403, detail=refusal)
 
-        messages = db.query(Message).filter(Message.session_id == session_id).order_by(Message.created_at.asc()).all()
-
-        return SessionMessagesResponse(session_id=session_id, user_id=session.user_id, messages=messages)
+        messages = (
+            db.query(Message)
+            .filter(Message.session_id == session_id)
+            .order_by(Message.created_at.asc(), Message.id.asc())
+            .all()
+        )
+        paused = router_graph.get_state({"configurable": {"thread_id": session_id}}).interrupts
+        return SessionMessagesResponse(
+            session_id=session_id,
+            user_id=session.user_id,
+            messages=messages,
+            waiting=paused[0].value if paused else None,
+        )
 
     finally:
         db.close()

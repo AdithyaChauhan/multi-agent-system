@@ -200,3 +200,28 @@ class TestCheckpointedThread:
         assert first["route"] == "clarify"
         second, _ = self._turn(graph, "tv", RouteDecision(intent="product"), pa.ProductSearch(product="tv"))
         assert second["route"] is None and second["ranked_products"][0]["product_id"] == "T1"
+
+
+# ── An order named by its product (Phase 6, j11) ──────────────────────────────
+
+JUDGE_ORDERS = [
+    {"order_id": "ORD-7001", "product_name": "Philips GC1920/28 1440W Steam Iron", "status": "delivered"},
+    {"order_id": "ORD-7003", "product_name": "Mi 108cm Full HD Android LED TV", "status": "shipped"},
+    {"order_id": "ORD-7004", "product_name": "Logitech M221 Wireless Mouse", "status": "processing"},
+    {"order_id": "ORD-7006", "product_name": "Logitech M235 Wireless Mouse", "status": "delivered"},
+]
+
+
+def test_an_order_named_by_its_product(yaml_catalog):
+    from unittest.mock import patch as _patch
+
+    import app.agents.router as r
+
+    with _patch.object(r, "get_catalog", return_value=yaml_catalog), _patch.object(
+        r, "fetch_user_orders", return_value=JUDGE_ORDERS
+    ):
+        assert r.order_named_by_product("so can I still return my steam iron?", "judge-user-1") == "ORD-7001"
+        assert r.order_named_by_product("is my tv order late?", "judge-user-1") == "ORD-7003"
+        assert r.order_named_by_product("cancel my mouse", "judge-user-1") is None  # two mice: ask which
+        assert r.order_named_by_product("what is your return policy", "judge-user-1") is None
+        assert r.order_named_by_product("my steam iron", "anon-1") is None

@@ -20,6 +20,9 @@ class RouterState(TypedDict, total=False):
     about_shown: Optional[bool]  # a question about the products already shown, not a new search
 
     filter_edit: Optional[dict]  # a removed filter chip: {field, value}; skips the router's model call
+    # The one question the assistant is waiting on, other than the cancel pause (which is an `interrupt`):
+    # {"kind": "offer", "product": ..., "question": ...}. Asking another question or any other turn drops it.
+    waiting: Optional[dict]
 
     # Agent outputs
     preferences: Optional[dict]  # the shopper's current search filters, kept for the next turn
@@ -51,6 +54,7 @@ class ProductInput(TypedDict, total=False):
 
 class ProductOutput(TypedDict, total=False):
     preferences: Optional[dict]
+    waiting: Optional[dict]
     active_filters: Optional[List[dict]]
     ranked_products: Optional[List[dict]]
     shown_products: Optional[List[dict]]

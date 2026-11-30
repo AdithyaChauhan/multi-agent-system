@@ -212,6 +212,21 @@
    "product": null
   }
  },
+ "27b970c578527721a49bead3af8efa66": {
+  "agent": "router",
+  "message": "Their orders: ORD-7005 Havells Aqua Plus 1.2L Electric Kettle (processing); ORD-7004 Logitech M221 Wireless Mouse (processing); ORD-7003 Mi 108cm Full HD Android LED TV (shipped); ORD-7002 boAt Rocker",
+  "model": "openai/gpt-oss-20b",
+  "node": "classify",
+  "total_tokens": 1319,
+  "value": {
+   "about_shown": false,
+   "intent": "order",
+   "issue": null,
+   "order_id": "ORD-7003",
+   "reply": null,
+   "risk": "none"
+  }
+ },
  "2a38e5b931f1dfbdd1dc992566353d76": {
   "agent": "product",
   "message": "So far: {} | Message: smartwatch",
@@ -227,6 +242,26 @@
    "min_rating": null,
    "not_carried": null,
    "product": "smartwatch"
+  }
+ },
+ "2cc2eb6e7ef78f443db63af7e00218d7": {
+  "agent": "product",
+  "message": "Listed products:\n1. Redgear Cosmo 7.1 Wired Over Ear Gaming Headphones — ₹1990\n\nQuestion: does that one actually have active noise cancellation?",
+  "model": "openai/gpt-oss-20b",
+  "node": "answer_question",
+  "total_tokens": 410,
+  "value": {
+   "content": "",
+   "tool_calls": [
+    {
+     "args": {
+      "position": 1
+     },
+     "id": "fc_0885297d-4b41-4fa5-812d-3fbc3d7540e4",
+     "name": "get_product_details",
+     "type": "tool_call"
+    }
+   ]
   }
  },
  "3ac95b0940d35098234666332cb5a7af": {
@@ -421,6 +456,21 @@
    "risk": "none"
   }
  },
+ "61c566bdc711dc3f07c6e5f7ace6913e": {
+  "agent": "router",
+  "message": "Their orders: ORD-7005 Havells Aqua Plus 1.2L Electric Kettle (processing); ORD-7004 Logitech M221 Wireless Mouse (processing); ORD-7003 Mi 108cm Full HD Android LED TV (shipped); ORD-7002 boAt Rocker",
+  "model": "openai/gpt-oss-20b",
+  "node": "classify",
+  "total_tokens": 1273,
+  "value": {
+   "about_shown": true,
+   "intent": "product",
+   "issue": null,
+   "order_id": null,
+   "reply": null,
+   "risk": "none"
+  }
+ },
  "6333bd3d0050ecc5810690870f953d3d": {
   "agent": "router",
   "message": "Their orders: ORD-7005 Havells Aqua Plus 1.2L Electric Kettle (processing); ORD-7004 Logitech M221 Wireless Mouse (processing); ORD-7003 Mi 108cm Full HD Android LED TV (shipped); ORD-7002 boAt Rocker",
@@ -519,6 +569,32 @@
   "total_tokens": 692,
   "value": {
    "content": "**Redgear Cosmo 7.1 Wired Over Ear Gaming Headphones**  \n- Price: ₹1,990  \n- Rating: 4.3 stars  \n- Features: 7.1 virtual surround sound, wired connectivity, built‑in noise‑cancelling microphone, passive noise cancellation, memory‑foam ear pads, adjustable split headband.  \n- Brand: Redgear.",
+   "tool_calls": []
+  }
+ },
+ "77d50a32e2fd554bf82532b7cb00624a": {
+  "agent": "router",
+  "message": "Their orders: ORD-7005 Havells Aqua Plus 1.2L Electric Kettle (processing); ORD-7004 Logitech M221 Wireless Mouse (processing); ORD-7003 Mi 108cm Full HD Android LED TV (shipped); ORD-7002 boAt Rocker",
+  "model": "openai/gpt-oss-20b",
+  "node": "classify",
+  "total_tokens": 1428,
+  "value": {
+   "about_shown": true,
+   "intent": "product",
+   "issue": null,
+   "order_id": null,
+   "reply": null,
+   "risk": "none"
+  }
+ },
+ "7814b6eca59f9dab2a685d2790c5c743": {
+  "agent": "product",
+  "message": "{\"position\": 1, \"title\": \"Redgear Cosmo 7.1 Wired Over Ear Gaming Headphones\", \"brand\": \"Redgear\", \"price_rupees\": 1990, \"rating\": 4.3, \"attributes\": {\"anc\": true, \"kind\": \"over-ear headphones\", \"conn",
+  "model": "openai/gpt-oss-20b",
+  "node": "answer_question",
+  "total_tokens": 660,
+  "value": {
+   "content": "The Redgear Cosmo 7.1 Wired Over Ear Gaming Headphones do **not** have active noise cancellation. They offer passive noise‑blocking with closed‑earcup design. The price is ₹1,990.",
    "tool_calls": []
   }
  },
@@ -702,6 +778,21 @@
    "risk": "none"
   }
  },
+ "ae6a1dfd6e6e362c13dfd4a800d23e0f": {
+  "agent": "router",
+  "message": "Their orders: ORD-7005 Havells Aqua Plus 1.2L Electric Kettle (processing); ORD-7004 Logitech M221 Wireless Mouse (processing); ORD-7003 Mi 108cm Full HD Android LED TV (shipped); ORD-7002 boAt Rocker",
+  "model": "openai/gpt-oss-20b",
+  "node": "classify",
+  "total_tokens": 1277,
+  "value": {
+   "about_shown": false,
+   "intent": "order",
+   "issue": null,
+   "order_id": "ORD-7003",
+   "reply": null,
+   "risk": "none"
+  }
+ },
  "ae752e737fddb751b910c95b85081900": {
   "agent": "router",
   "message": "Their orders: not signed in.\nRecent conversation:\nUser: where is my order ORD-68597\nAssistant: I'd love to help you with your order!\n\nPlease sign in first using the **Sign In** button at the top of th",
@@ -759,6 +850,21 @@
     9,
     10
    ]
+  }
+ },
+ "b57d4e5edc062c3926154938e1b678ae": {
+  "agent": "router",
+  "message": "Their orders: ORD-7005 Havells Aqua Plus 1.2L Electric Kettle (processing); ORD-7004 Logitech M221 Wireless Mouse (processing); ORD-7003 Mi 108cm Full HD Android LED TV (shipped); ORD-7002 boAt Rocker",
+  "model": "openai/gpt-oss-20b",
+  "node": "classify",
+  "total_tokens": 1415,
+  "value": {
+   "about_shown": false,
+   "intent": "product",
+   "issue": null,
+   "order_id": null,
+   "reply": null,
+   "risk": "none"
   }
  },
  "b5959452929d0f87a789421b60d4309c": {
@@ -831,6 +937,36 @@
    "same_kind": []
   }
  },
+ "bc94d39a22b2de841ce00a4554580913": {
+  "agent": "router",
+  "message": "Their orders: ORD-7005 Havells Aqua Plus 1.2L Electric Kettle (processing); ORD-7004 Logitech M221 Wireless Mouse (processing); ORD-7003 Mi 108cm Full HD Android LED TV (shipped); ORD-7002 boAt Rocker",
+  "model": "openai/gpt-oss-20b",
+  "node": "classify",
+  "total_tokens": 1359,
+  "value": {
+   "about_shown": false,
+   "intent": "product",
+   "issue": null,
+   "order_id": null,
+   "reply": null,
+   "risk": "none"
+  }
+ },
+ "bd51926632c3470aa0e9a6df4e0ffc9d": {
+  "agent": "router",
+  "message": "Their orders: ORD-7005 Havells Aqua Plus 1.2L Electric Kettle (processing); ORD-7004 Logitech M221 Wireless Mouse (processing); ORD-7003 Mi 108cm Full HD Android LED TV (shipped); ORD-7002 boAt Rocker",
+  "model": "openai/gpt-oss-20b",
+  "node": "classify",
+  "total_tokens": 1379,
+  "value": {
+   "about_shown": false,
+   "intent": "product",
+   "issue": null,
+   "order_id": null,
+   "reply": null,
+   "risk": "none"
+  }
+ },
  "bf769ee680e231d7be5f169846b094db": {
   "agent": "router",
   "message": "Their orders: ORD-7005 Havells Aqua Plus 1.2L Electric Kettle (processing); ORD-7004 Logitech M221 Wireless Mouse (processing); ORD-7003 Mi 108cm Full HD Android LED TV (shipped); ORD-7002 boAt Rocker",
@@ -886,6 +1022,21 @@
   "model": "openai/gpt-oss-20b",
   "node": "classify",
   "total_tokens": 1343,
+  "value": {
+   "about_shown": false,
+   "intent": "support",
+   "issue": "refund_request",
+   "order_id": "ORD-7003",
+   "reply": null,
+   "risk": "none"
+  }
+ },
+ "c91ea0d7145f11cc3eebc29ad64838e7": {
+  "agent": "router",
+  "message": "Their orders: ORD-7005 Havells Aqua Plus 1.2L Electric Kettle (processing); ORD-7004 Logitech M221 Wireless Mouse (processing); ORD-7003 Mi 108cm Full HD Android LED TV (shipped); ORD-7002 boAt Rocker",
+  "model": "openai/gpt-oss-20b",
+  "node": "classify",
+  "total_tokens": 1318,
   "value": {
    "about_shown": false,
    "intent": "support",
@@ -989,6 +1140,21 @@
    "risk": "none"
   }
  },
+ "d753d69684314fefc32d9e99559fe191": {
+  "agent": "router",
+  "message": "Their orders: ORD-7005 Havells Aqua Plus 1.2L Electric Kettle (processing); ORD-7004 Logitech M221 Wireless Mouse (processing); ORD-7003 Mi 108cm Full HD Android LED TV (shipped); ORD-7002 boAt Rocker",
+  "model": "openai/gpt-oss-20b",
+  "node": "classify",
+  "total_tokens": 1319,
+  "value": {
+   "about_shown": false,
+   "intent": "support",
+   "issue": "policy_question",
+   "order_id": null,
+   "reply": null,
+   "risk": "none"
+  }
+ },
  "dc4cf78cebe4dadc4da48502ed062872": {
   "agent": "router",
   "message": "Their orders: ORD-7005 Havells Aqua Plus 1.2L Electric Kettle (processing); ORD-7004 Logitech M221 Wireless Mouse (processing); ORD-7003 Mi 108cm Full HD Android LED TV (shipped); ORD-7002 boAt Rocker",
@@ -1034,6 +1200,21 @@
    "risk": "none"
   }
  },
+ "e62c4ef78d04301879c63bbdae36a0f1": {
+  "agent": "router",
+  "message": "Their orders: ORD-7005 Havells Aqua Plus 1.2L Electric Kettle (processing); ORD-7004 Logitech M221 Wireless Mouse (processing); ORD-7003 Mi 108cm Full HD Android LED TV (shipped); ORD-7002 boAt Rocker",
+  "model": "openai/gpt-oss-20b",
+  "node": "classify",
+  "total_tokens": 1405,
+  "value": {
+   "about_shown": false,
+   "intent": "order",
+   "issue": null,
+   "order_id": "ORD-7001",
+   "reply": null,
+   "risk": "none"
+  }
+ },
  "ea24a74244f167215f6c79de32b16800": {
   "agent": "product",
   "message": "[{\"position\": 1, \"title\": \"Boult Dive+ 1.85\\\" HD Smartwatch\", \"brand\": \"Boult\", \"price_rupees\": 1999, \"rating\": 4.3, \"attributes\": {\"kind\": \"smartwatch\", \"display_inches\": 1.85, \"bluetooth_calling\": t",
@@ -1043,6 +1224,23 @@
   "value": {
    "content": "Boult Dive+ 1.85\" HD Smartwatch offers about 7 days of standard usage on a full charge, while the boAt Xtend Smartwatch’s battery life isn’t specified in the details. Therefore, the Boult Dive+ has the better documented battery life.",
    "tool_calls": []
+  }
+ },
+ "ede61cc53b534b7c68d7663e3ed5b7f5": {
+  "agent": "product",
+  "message": "So far: {} | Message: <b>hello</b><script>alert(1)</script> do you sell kettles",
+  "model": "openai/gpt-oss-20b",
+  "node": "extract_preferences",
+  "total_tokens": 1313,
+  "value": {
+   "brand": null,
+   "clear": [],
+   "features": [],
+   "max_price": null,
+   "min_price": null,
+   "min_rating": null,
+   "not_carried": null,
+   "product": "electric kettle"
   }
  },
  "f0e344addd4807dd2ddbbb7dcbff8db7": {
@@ -1056,6 +1254,21 @@
    "intent": "support",
    "issue": "refund_request",
    "order_id": null,
+   "reply": null,
+   "risk": "none"
+  }
+ },
+ "f325d7d522d6c2e54c294b36774f2d13": {
+  "agent": "router",
+  "message": "Their orders: ORD-7005 Havells Aqua Plus 1.2L Electric Kettle (processing); ORD-7004 Logitech M221 Wireless Mouse (processing); ORD-7003 Mi 108cm Full HD Android LED TV (shipped); ORD-7002 boAt Rocker",
+  "model": "openai/gpt-oss-20b",
+  "node": "classify",
+  "total_tokens": 1271,
+  "value": {
+   "about_shown": false,
+   "intent": "order",
+   "issue": null,
+   "order_id": "ORD-7003",
    "reply": null,
    "risk": "none"
   }

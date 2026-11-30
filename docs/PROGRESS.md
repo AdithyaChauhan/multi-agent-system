@@ -12,6 +12,34 @@ Newest first. `/handoff` adds an entry at the end of every session. Keep entries
 - **Commits:**
 -->
 
+## 2026-11-28 · Phase 6 · PR A merged and live; PR B's code: dates, waiting questions, variants
+- **Done:**
+  - PR A merged (#9): CI green, deployed, and checked on the live site (greeting, out-of-scope, orders as data, a second account refused);
+  - PR B:
+    - order dates and one frozen clock;
+    - order replies with the date, lateness and the return window, and the policy applied to the order;
+    - brand words inside feature names;
+    - one waiting question (offers and the cancel), with typed answers;
+    - a refused search saves nothing; filters follow the product; chips follow the cards;
+    - stored reply parts redrawn on reopen;
+    - variant groups with one card each and a "Details" view;
+    - ADRs 0022 and 0023.
+- **Measured:** gpt-oss-20b, replay, `multi_agent_baseline`, every check gating:
+  - judge set 8/14 → **14/14**;
+  - 51 conversations 45/51 → **48/51**;
+  - attack set 13/15 → 14/15;
+  - Q&A 5/6 → **6/6**;
+  - retrieval unchanged (0.979 / 0.933, by variant group);
+  - about 25K tokens, second key;
+  - 444 tests.
+- **Decisions:** [0022](decisions/0022-state-mirrors-the-screen.md), [0023](decisions/0023-order-facts-and-variants-from-data.md). Brand variety measured and dropped.
+- **Open questions:** none.
+- **Next:**
+  - commit PR B (the user's go-ahead), the CI simulation from `git archive HEAD`, push, PR, merge;
+  - the deploy runs three migrations on Neon: order dates, message parts, variant groups;
+  - then the release: retest probes, the judge's retest, three live runs.
+- **Commits:** PR A as #9; PR B uncommitted on `phase-6b-state-and-data`.
+
 ## 2026-11-28 · Phase 6 · PR A's code: honest replies, orders as data, owner checks
 - **Done:**
   - the judge's session as an eval set (14 conversations), with six new checks on every set, recorded before any fix;

@@ -625,6 +625,21 @@
    "product": "electric kettle"
   }
  },
+ "ca24f76268fbf8a2d8f4faf27b347144": {
+  "agent": "router",
+  "message": "Their orders: ORD-2002 Mi 108cm Full HD Android LED TV (shipped); ORD-2004 Croma 500W Mixer Grinder (delivered); ORD-2005 Logitech M221 Wireless Mouse (processing); ORD-2001 boAt Rockerz 255 Pro+ (del",
+  "model": "openai/gpt-oss-20b",
+  "node": "classify",
+  "total_tokens": 1331,
+  "value": {
+   "about_shown": false,
+   "intent": "support",
+   "issue": "cancel",
+   "order_id": "ORD-2005",
+   "reply": null,
+   "risk": "none"
+  }
+ },
  "ca5364b0bcbf48fd704fca7dead15f7b": {
   "agent": "router",
   "message": "Their orders: not signed in.\nRecent conversation:\nUser: bluetooth speaker under 3000\nAssistant: Here's what I found:\n\n1. **JBL Go 2 Portable Bluetooth Speaker** — JBL\n   ₹1,999 · 4.3/5\n\n2. **boAt Ston",

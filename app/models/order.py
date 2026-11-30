@@ -13,4 +13,6 @@ class Order(Base):
     status = Column(String, nullable=False)
     carrier = Column(String, nullable=True)
     tracking_id = Column(String, nullable=True)
-    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    created_at = Column(DateTime(timezone=True), server_default=func.now())  # when the order was placed
+    delivered_at = Column(DateTime(timezone=True), nullable=True)
+    expected_at = Column(DateTime(timezone=True), nullable=True)  # expected delivery, while on its way

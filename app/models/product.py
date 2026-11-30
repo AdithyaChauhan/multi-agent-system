@@ -65,5 +65,8 @@ class Product(Base):
     type_id = Column(Integer, ForeignKey("product_types.id"), nullable=True, index=True)
     brand_id = Column(Integer, ForeignKey("brands.id"), nullable=True, index=True)
     title = Column(String, nullable=True)  # short, clean name
+    variant_group = Column(
+        Integer, nullable=True, index=True
+    )  # same product in another colour (app/catalog/variants.py)
     extracted_by = Column(String, nullable=True)  # regex | llm | human
     confidence = Column(Float, nullable=True)

@@ -20,6 +20,7 @@ class MessageResponse(BaseModel):
     role: str
     content: str
     created_at: datetime
+    parts: Optional[dict] = None  # cards, chips and orders the reply showed
 
 
 class SessionMessagesResponse(BaseModel):
@@ -28,6 +29,7 @@ class SessionMessagesResponse(BaseModel):
     session_id: str
     user_id: str
     messages: List[MessageResponse]
+    waiting: Optional[dict] = None  # a Yes/No question still waiting for its answer, redrawn with its buttons
 
 
 class ChatResponse(BaseModel):
